@@ -4,6 +4,14 @@
 
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
+import {
+  generateBgeM3Embedding,
+  searchKnowledgeChunks,
+  seedKnowledgeBase,
+  runGemmaRAG,
+  checkQueryScope,
+  OUT_OF_SCOPE_MESSAGE
+} from './rag.js';
 
 const app = new Hono();
 
@@ -764,6 +772,170 @@ ${analysis.competitors.slice(0, 10).map((v, i) => `### #${i + 1} [${v.title}](${
 // 5. GET /api/countries — Country profiles endpoint
 // ---------------------------------------------------------
 app.get('/api/countries', (c) => c.json(COUNTRY_PROFILES));
+
+// ---------------------------------------------------------
+// 6. RAG / CHATBOT AI COPILOT (Cloudflare Edge BGE-M3 + Gemma)
+// Architecture on board:
+// Knowledge -> Chunks -> BGE-M3 (1024d) -> Vector DB (Cosine)
+// Query -> Embedding -> Top-K Search -> LLM (Gemma) -> Response
+// Rules: (1) Không bịa (No hallucination) | (2) Sp/chính sách
+// ---------------------------------------------------------
+
+// Endpoint nạp / re-index cơ sở tri thức Sản phẩm & Chính sách
+app.post('/api/rag/seed', async (c) => {
+  try {
+    const result = await seedKnowledgeBase(c.env);
+    return c.json({
+      message: "Đã nạp thành công kiến thức Sản phẩm & Chính sách vào D1 / Vectorize.",
+      details: result
+    });
+  } catch (err) {
+    return c.json({ error: "Lỗi nạp tri thức RAG: " + err.message }, 500);
+  }
+});
+
+// Endpoint kiểm tra trạng thái RAG
+app.get('/api/rag/status', async (c) => {
+  try {
+    let chunkCount = 0;
+    if (c.env.DB) {
+      try {
+        const countRes = await c.env.DB.prepare("SELECT COUNT(*) as cnt FROM knowledge_chunks").first();
+        chunkCount = countRes?.cnt || 0;
+      } catch {
+        // Table might not exist yet
+      }
+    }
+    return c.json({
+      vectorDatabase: c.env.VECTORIZE ? "Cloudflare Vectorize Active" : "D1 SQLite Vector Fallback",
+      embeddingModel: "BAAI BGE-M3 (@cf/baai/bge-m3 / 1024 dimensions)",
+      llmEngine: "Google Gemma 7B (@cf/google/gemma-7b-it)",
+      metric: "Cosine",
+      rules: ["(1) Không bịa", "(2) Sp/chính sách"],
+      activeChunks: chunkCount
+    });
+  } catch (err) {
+    return c.json({ error: err.message }, 500);
+  }
+});
+
+// Endpoint Chat RAG chính
+app.post('/api/chat', async (c) => {
+  try {
+    const body = await c.req.json();
+    const query = (body.query || body.message || "").trim();
+    const nicheContext = body.context || null;
+
+    if (!query) {
+      return c.json({ error: "Vui lòng nhập câu hỏi." }, 400);
+    }
+
+    // 0. Kiểm tra phạm vi câu hỏi (Chỉ chấp nhận lĩnh vực YouTube & Hệ thống TrendPulse)
+    const scopeCheck = checkQueryScope(query);
+    if (!scopeCheck.allowed) {
+      return c.json({
+        reply: OUT_OF_SCOPE_MESSAGE,
+        sources: []
+      });
+    }
+
+    if (scopeCheck.type === 'GREETING') {
+      return c.json({
+        reply: `Chào bạn! Tôi là **Cố Vấn Kênh YouTube** của TrendPulse.\n\nTôi chuyên hỗ trợ:\n• Giải đáp các chính sách YouTube (Bật kiếm tiền YPP, bản quyền Fair Use, Reused Content, nguyên tắc cộng đồng).\n• Phân tích chỉ số ngách (Opportunity Score, Outlier Multiplier, VPH, RPM dự báo).\n• Gợi ý ý tưởng và công thức đặt tiêu đề thu hút người xem.\n\nBạn đang quan tâm đến chủ đề nào của YouTube hoặc ngách nào cần phân tích?`,
+        sources: []
+      });
+    }
+
+    // 1. Tự động seed nếu bảng chưa có dữ liệu
+    if (c.env.DB) {
+      try {
+        const check = await c.env.DB.prepare("SELECT COUNT(*) as cnt FROM knowledge_chunks").first();
+        if (!check || check.cnt === 0) {
+          await seedKnowledgeBase(c.env);
+        }
+      } catch {
+        // table not created, ignore
+      }
+    }
+
+    // 2. Tạo Vector Embedding cho User Query bằng BGE-M3 (1024 dims)
+    let queryVector = null;
+    if (c.env.AI) {
+      queryVector = await generateBgeM3Embedding(c.env.AI, query);
+    }
+
+    // 3. Search Vector DB (Cosine Similarity) lấy ra Top-K Chunks (k = 3)
+    const topChunks = await searchKnowledgeChunks(c.env, queryVector, 3);
+
+    // 4. Đưa K-Chunks + Context + Query vào LLM Google Gemma ngoài Edge
+    const ragResult = await runGemmaRAG(c.env, query, topChunks, nicheContext);
+
+    // 5. Lưu tin nhắn vào D1 (nếu có user/db)
+    if (c.env.DB) {
+      try {
+        const user = await getAuthenticatedUser(c);
+        const chatId = "msg_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
+        await c.env.DB.prepare(`
+          INSERT INTO chat_messages (id, user_id, role, content, sources_json, created_at)
+          VALUES (?, ?, ?, ?, ?, ?)
+        `).bind(
+          chatId,
+          user?.id || 'anonymous',
+          'assistant',
+          ragResult.reply,
+          JSON.stringify(ragResult.sources || []),
+          Date.now()
+        ).run();
+      } catch (logErr) {
+        console.warn("Log chat warning:", logErr.message);
+      }
+    }
+
+    return c.json({
+      reply: ragResult.reply,
+      sources: ragResult.sources,
+      model: ragResult.model,
+      metric: ragResult.vectorMetric
+    });
+
+  } catch (err) {
+    console.error("Chat endpoint error:", err);
+    return c.json({ error: "Lỗi xử lý AI RAG: " + err.message }, 500);
+  }
+});
+
+// ---------------------------------------------------------
+// 7. GET /api/tts — Native Vietnamese Text-To-Speech Audio Proxy
+// Giọng đọc tiếng Việt chuẩn xác 100%, tự nhiên, không phụ thuộc máy
+// ---------------------------------------------------------
+app.get('/api/tts', async (c) => {
+  try {
+    const rawText = c.req.query('text') || '';
+    const cleanText = rawText
+      .replace(/[#*•_`~-]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 200); // 200 ký tự đầu tiên để giọng nói ngắn gọn, đàm thoại tự nhiên
+
+    if (!cleanText) return c.text('No text', 400);
+
+    const ttsUrl = `https://translate.google.com/translate_tts?ie=UTF-8&tl=vi&client=tw-ob&q=${encodeURIComponent(cleanText)}`;
+    const audioRes = await fetch(ttsUrl, {
+      headers: {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+      }
+    });
+
+    return new Response(audioRes.body, {
+      headers: {
+        "Content-Type": "audio/mpeg",
+        "Cache-Control": "public, max-age=86400"
+      }
+    });
+  } catch (err) {
+    return c.text("TTS error: " + err.message, 500);
+  }
+});
 
 // ---------------------------------------------------------
 // Fallback Route: Serve Frontend (CF Worker Assets)

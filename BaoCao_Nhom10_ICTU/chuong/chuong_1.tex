@@ -1,0 +1,59 @@
+\setcounter{chapter}{0}
+\setcounter{section}{0}
+\setcounter{table}{0}
+\setcounter{figure}{0}
+\chapter{CƠ SỞ LÝ THUYẾT}
+
+\textit{Chương này trình bày các nền tảng công nghệ cốt lõi được sử dụng xuyên suốt hai hệ thống trong học phần: hệ sinh thái điện toán biên Cloudflare, kiến trúc ứng dụng web React.js -- Hono.js, mô hình Chatbot AI theo kiến trúc RAG kết hợp giọng nói (Voice AI), và định dạng bảng dữ liệu lớn Apache Iceberg cùng Streamlit.}
+
+\section{Tổng quan về điện toán biên và hệ sinh thái Cloudflare}
+Điện toán biên (Edge Computing) đưa năng lực tính toán và lưu trữ dữ liệu đến gần người dùng cuối nhất thông qua mạng lưới trung tâm dữ liệu phân tán toàn cầu, giúp giảm thiểu độ trễ (latency) và loại bỏ chi phí vận hành máy chủ vật lý truyền thống~\cite{cloudflare_d1_r2}. Trong đề tài này, toàn bộ tầng xử lý và lưu trữ của hệ thống web được xây dựng trên hệ sinh thái Cloudflare Stack:
+\begin{itemize}
+    \item \textbf{Cloudflare Workers:} Môi trường thực thi JavaScript/TypeScript không máy chủ (Serverless) chạy trên V8 Isolate ngoài biên, khởi động tức thì (Cold start chỉ vài mili-giây).
+    \item \textbf{Cloudflare D1:} Cơ sở dữ liệu quan hệ SQLite phân tán đầu tiên của Cloudflare, cho phép truy vấn SQL trực tiếp từ Worker với độ trễ thấp.
+    \item \textbf{Cloudflare KV (Key-Value):} Kho lưu trữ cặp khóa--giá trị phân tán tốc độ cao, dùng để lưu phiên đăng nhập (Session) và bộ nhớ đệm (Cache) kết quả phân tích trong 6 giờ nhằm tiết kiệm hạn mức API.
+    \item \textbf{Cloudflare R2:} Dịch vụ lưu trữ đối tượng (Object Storage) tương thích hoàn toàn chuẩn S3 API và không tính phí băng thông ra (Zero Egress Fee), dùng để lưu báo cáo hoặc bảng dữ liệu Apache Iceberg.
+    \item \textbf{Wrangler CLI:} Công cụ dòng lệnh chính thức hỗ trợ chạy mô phỏng cục bộ (\texttt{wrangler dev}), quản lý tài nguyên D1/KV/Vectorize/R2 và triển khai lên đám mây (\texttt{wrangler deploy}).
+\end{itemize}
+
+\section{Công nghệ phát triển Web: React.js và Hono.js}
+\begin{itemize}
+    \item \textbf{React.js (Phiên bản 19) và Vite:} React là thư viện xây dựng giao diện người dùng theo hướng thành phần (Component-based). Kết hợp với công cụ đóng gói \textbf{Vite}, mã nguồn Frontend được biên dịch nhanh chóng thành tài nguyên tĩnh phục vụ qua Cloudflare Assets. Hệ thống sử dụng thêm \textbf{Chart.js} (\texttt{react-chartjs-2}) để trực quan hóa biểu đồ Radar 5 trục và \textbf{Lucide React} cho hệ thống biểu tượng.
+    \item \textbf{Node.js và Hono.js:} Hono.js là web framework siêu nhẹ thiết kế riêng cho các môi trường Edge như Cloudflare Workers~\cite{honojs_docs}. Hono đảm nhận việc định tuyến RESTful API (\texttt{/api/analyze}, \texttt{/api/chat}, \texttt{/api/tts}, \texttt{/api/auth/*}, \texttt{/api/admin/*}), xử lý CORS và giao tiếp trực tiếp với D1, KV, Vectorize và Workers AI.
+\end{itemize}
+
+\section{Kiến trúc RAG và AI ngoài biên (Cloudflare Workers AI)}
+\subsection{Mô hình RAG (Retrieval-Augmented Generation)}
+Các mô hình ngôn ngữ lớn (LLM) thông thường dễ gặp hiện tượng "ảo giác" (Hallucination -- tự suy diễn thông tin sai lệch) khi trả lời các câu hỏi chuyên ngành hẹp. Kiến trúc \textbf{RAG} khắc phục triệt để nhược điểm này bằng cách kết hợp giữa truy xuất thông tin và sinh văn bản~\cite{lewis2020rag}:
+\begin{enumerate}
+    \item \textbf{Chia nhỏ tri thức (Chunking):} Tài liệu gốc (sản phẩm, chính sách) được tách thành các đoạn ngắn có ngữ nghĩa hoàn chỉnh (\textit{chunks}).
+    \item \textbf{Vector Embedding (\texttt{BAAI BGE-M3}):} Sử dụng mô hình \texttt{@cf/baai/bge-m3} trên Cloudflare Workers AI để ánh xạ văn bản thành vector số thực 1024 chiều~\cite{bge_m3_paper}.
+    \item \textbf{Vector Database (\texttt{Cloudflare Vectorize}):} Lưu trữ các vector 1024 chiều và tìm kiếm Top-$K$ đoạn tài liệu tương đồng nhất với câu hỏi thông qua độ đo \textbf{Cosine Similarity}:
+    \begin{equation}
+        \text{cosine}(\mathbf{A}, \mathbf{B}) = \frac{\mathbf{A} \cdot \mathbf{B}}{\|\mathbf{A}\| \|\mathbf{B}\|} = \frac{\sum_{i=1}^{n} A_i B_i}{\sqrt{\sum_{i=1}^{n} A_i^2}\sqrt{\sum_{i=1}^{n} B_i^2}}
+    \end{equation}
+    \item \textbf{Sinh câu trả lời (\texttt{Llama 3.2 3B} / \texttt{Gemma 7B}):} Đưa Top-$K$ đoạn tài liệu vừa tìm được cùng câu hỏi vào mô hình LLM (\texttt{@cf/meta/llama-3.2-3b-instruct} và dự phòng \texttt{@cf/google/gemma-7b-it-lora}) kèm ràng buộc \textit{"Không bịa đặt"} và \textit{"Kiểm soát phạm vi"} để sinh câu trả lời chuẩn xác~\cite{cloudflare_workers_ai}.
+\end{enumerate}
+
+\subsection{Công nghệ đàm thoại giọng nói 2 chiều (STT và TTS)}
+\begin{itemize}
+    \item \textbf{Speech-to-Text (STT):} Sử dụng \textit{Web Speech Recognition API} (\texttt{vi-VN}) trực tiếp trên trình duyệt để thu âm qua micro và chuyển đổi giọng nói tiếng Việt thành văn bản theo thời gian thực.
+    \item \textbf{Text-to-Speech (TTS):} Sử dụng luồng tổng hợp giọng nói tiếng Việt qua endpoint proxy \texttt{/api/tts}, kết hợp thuật toán tách câu (\textit{Sentence Queue}) và thiết lập tốc độ phát \texttt{playbackRate = 1.25} để đọc trọn vẹn nội dung phản hồi với ngữ điệu tự nhiên.
+\end{itemize}
+
+\section{Cơ sở lý thuyết về Phân tích và Thiết kế hệ thống thông tin}
+Để xây dựng hệ thống phần mềm đáp ứng đúng chuẩn Đồ án tốt nghiệp ngành Công nghệ thông tin~\cite{sommerville2016software}, quy trình phân tích và thiết kế hệ thống sử dụng ngôn ngữ mô hình hóa thống nhất \textbf{UML (Unified Modeling Language)} và ký pháp quy trình nghiệp vụ \textbf{BPMN}:
+\begin{itemize}
+    \item \textbf{Mô hình hóa quy trình nghiệp vụ (BPMN / Activity Diagram):} Biểu diễn luồng xử lý công việc theo các làn bơi (\textit{Swimlanes}) phân tách rõ trách nhiệm giữa Người dùng, Tầng ứng dụng (Backend) và Tầng dữ liệu/AI.
+    \item \textbf{Sơ đồ Ca sử dụng (Use Case Diagram) và Đặc tả UC:} Xác định ranh giới hệ thống, các tác nhân (\textit{Actors}: Khách, Thành viên, Quản trị viên, Người vận hành dữ liệu) và mô tả chi tiết luồng chính, tiền điều kiện, hậu điều kiện cho từng chức năng.
+    \item \textbf{Sơ đồ Thực thể Liên kết (ERD) và Cơ sở dữ liệu:} Thiết kế các thực thể dữ liệu, thuộc tính, khóa chính (PK), khóa ngoại (FK) và mối quan hệ $1:N$ nhằm đảm bảo tính toàn vẹn dữ liệu quan hệ trên Cloudflare D1 và lược đồ bảng mở Apache Iceberg.
+    \item \textbf{Sơ đồ Tuần tự (Sequence Diagram) và Kiến trúc phân tầng:} Mô tả thứ tự trao đổi thông điệp theo thời gian giữa các đối tượng (Client UI, Hono API, Scope Guardrail, Vectorize, Workers AI) và phân tách kiến trúc 3 tầng (Client -- Edge Worker -- Data/AI).
+\end{itemize}
+
+\section{Công nghệ dữ liệu lớn: Apache Iceberg và Streamlit}
+
+\begin{itemize}
+    \item \textbf{Apache Iceberg:} Là định dạng bảng mở (Open Table Format) hiệu năng cao cho các tập dữ liệu phân tích lớn lưu trên Object Storage (như Cloudflare R2)~\cite{apache_iceberg}. Iceberg quản lý siêu dữ liệu (\texttt{*.metadata.json}) giúp hỗ trợ giao dịch ACID, tiến hóa lược đồ (Schema Evolution) và truy vấn nhanh các tệp cột Parquet mà không cần quét toàn bộ kho lưu trữ.
+    \item \textbf{Python, Pandas, PyIceberg và Boto3:} Thư viện \texttt{boto3} kết nối giao thức S3 tới Cloudflare R2, \texttt{pyiceberg[pyarrow]} đọc trực tiếp bảng Iceberg sang DataFrame của \texttt{pandas} để làm sạch và tổng hợp dữ liệu.
+    \item \textbf{Streamlit:} Framework mã nguồn mở bằng Python giúp xây dựng nhanh các ứng dụng web phân tích dữ liệu (Data App) tương tác cao với biểu đồ, bộ lọc và bộ nhớ đệm \texttt{@st.cache\_data}.
+\end{itemize}

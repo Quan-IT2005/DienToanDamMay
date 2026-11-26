@@ -85,3 +85,28 @@ CREATE INDEX IF NOT EXISTS idx_user_history ON user_search_history(user_id, crea
 CREATE INDEX IF NOT EXISTS idx_user_favorites ON user_favorites(user_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_searches_keyword ON niche_searches(keyword, region_code);
 CREATE INDEX IF NOT EXISTS idx_competitor_search ON competitor_videos(search_id);
+
+
+-- 7. Bảng lưu trữ Raw Chunks cho RAG (Knowledge Base: Sản phẩm & Chính sách)
+CREATE TABLE IF NOT EXISTS knowledge_chunks (
+    id TEXT PRIMARY KEY,
+    category TEXT NOT NULL, -- 'PRODUCT' | 'POLICY' | 'NICHE_DATA'
+    title TEXT NOT NULL,
+    content TEXT NOT NULL,
+    vector_json TEXT, -- Fallback lưu vector cục bộ nếu không có Vectorize
+    metadata_json TEXT,
+    created_at INTEGER NOT NULL
+);
+
+-- 8. Bảng lưu trữ cuộc hội thoại AI Copilot
+CREATE TABLE IF NOT EXISTS chat_messages (
+    id TEXT PRIMARY KEY,
+    user_id TEXT,
+    role TEXT NOT NULL, -- 'user' | 'assistant'
+    content TEXT NOT NULL,
+    sources_json TEXT,
+    created_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_knowledge_category ON knowledge_chunks(category);
+CREATE INDEX IF NOT EXISTS idx_chat_created ON chat_messages(created_at);

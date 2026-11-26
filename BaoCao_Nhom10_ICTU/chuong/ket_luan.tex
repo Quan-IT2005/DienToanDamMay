@@ -1,0 +1,34 @@
+\addcontentsline{toc}{chapter}{KẾT LUẬN VÀ KIẾN NGHỊ}
+\begin{center}
+\large {\textbf{KẾT LUẬN}}
+\end{center}
+
+\section*{Kết quả đạt được}
+Qua quá trình học tập và thực hành chuyển đổi số, Nhóm 10 đã hoàn thành đầy đủ cả hai hệ thống theo đúng lộ trình đề ra:
+\begin{enumerate}
+    \item \textbf{Hệ thống TrendPulse.Tech \& Chatbot RAG ngoài biên:}
+    \begin{itemize}
+        \item Xây dựng hoàn chỉnh giao diện Dashboard phong cách Quantum Dark Theme bằng React 19 + Chart.js (Radar 5 trục, ma trận video đối thủ, bộ lọc và xuất báo cáo CSV/Markdown).
+        \item Triển khai thành công Backend Hono.js trên Cloudflare Workers kết hợp Cloudflare D1 (8 bảng dữ liệu), Cloudflare KV và triển khai trực tuyến tại \texttt{https://yt-niche-intelligence.dtc235200608.workers.dev}.
+        \item Tích hợp thành công Trợ lý Chatbot AI ("Cố Vấn Kênh YouTube") sử dụng Embedding \texttt{BGE-M3} (1024 chiều), Cloudflare Vectorize (độ đo Cosine), LLM \texttt{Llama 3.2 3B} / \texttt{Gemma 7B}, có bộ lọc phạm vi (\texttt{checkQueryScope}) và giao tiếp giọng nói 2 chiều (STT tiếng Việt + TTS tốc độ 1.25x đọc trọn vẹn câu).
+    \end{itemize}
+    \item \textbf{Ứng dụng thống kê truy cập Basin Catalog (Apache Iceberg / R2):}
+    \begin{itemize}
+        \item Xây dựng thành công ứng dụng Python Streamlit kết nối đọc bảng Apache Iceberg trên Cloudflare R2 thông qua \texttt{pyiceberg} và \texttt{boto3}, đồng thời hỗ trợ chế độ dữ liệu mẫu (80 dòng) và tập dữ liệu thật 3.973 dòng cho Nhóm 10.
+        \item Triển khai đầy đủ pipeline làm sạch dữ liệu (loại bỏ mốc thời gian lỗi trước năm 2000, loại dữ liệu test, chuẩn hóa mã \texttt{nhóm 10}, quốc gia và 4 nhóm thiết bị), cơ chế cache 300 giây và trực quan hóa theo Ngày/Tuần/Tháng.
+    \end{itemize}
+\end{enumerate}
+
+\section*{Hạn chế}
+\begin{itemize}
+    \item Ở hệ thống TrendPulse.Tech, kho tri thức RAG hiện tại tập trung vào 10 tài liệu cốt lõi về chỉ số sản phẩm và chính sách YouTube, chưa tự động cập nhật dữ liệu mới từ trang tài liệu chính thức của YouTube theo lịch định kỳ.
+    \item Chức năng nhận diện giọng nói (STT) sử dụng Web Speech API phụ thuộc vào trình duyệt nhân Chromium (Chrome, Edge) và yêu cầu kết nối mạng ổn định.
+    \item Ở ứng dụng Basin Catalog, kết nối trực tiếp tới Cloudflare R2 đòi hỏi cấu hình đầy đủ 4 biến khóa truy cập S3 trong tệp \texttt{.env}.
+\end{itemize}
+
+\section*{Hướng phát triển}
+\begin{itemize}
+    \item Gắn tên miền riêng (Custom Domain như \texttt{trendpulse.tech}) thông qua Cloudflare DNS và kích hoạt Cloudflare R2 lưu trữ báo cáo chiến lược tự động.
+    \item Mở rộng kho tri thức Vectorize với tính năng cho phép quản trị viên tải lên tệp PDF/Markdown trực tiếp từ giao diện Admin để tự động bẻ chunk và nạp Vector.
+    \item Tích hợp trực tiếp bảng điều khiển thống kê truy cập Basin Catalog vào trang Admin Command Center của TrendPulse.Tech để quản trị tập trung trên một nền tảng duy nhất.
+\end{itemize}

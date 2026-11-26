@@ -1,0 +1,163 @@
+\setcounter{chapter}{2}
+\setcounter{section}{0}
+\setcounter{table}{0}
+\setcounter{figure}{0}
+\chapter{THIẾT KẾ VÀ TRIỂN KHAI HỆ THỐNG}
+
+\textit{Chương này trình bày chi tiết quy trình thiết kế và triển khai thực tế theo đúng trình tự các nội dung đã thực hành: Phần 3.1 trình bày quy trình xây dựng website TrendPulse.Tech và tích hợp Chatbot RAG Voice theo tài liệu hướng dẫn của Nhóm 10; Phần 3.2 trình bày quy trình cài đặt, xử lý dữ liệu và vận hành ứng dụng Basin Catalog (Apache Iceberg trên Cloudflare R2).}
+
+\section{Phần 1: Xây dựng Website TrendPulse.Tech và Chatbot RAG ngoài biên}
+
+\subsection{Chuẩn bị công cụ và khởi tạo dự án}
+\begin{enumerate}
+    \item \textbf{Cài đặt môi trường:} Cài đặt công cụ hỗ trợ lập trình \textbf{Antigravity} và \textbf{Node.js LTS}. Kiểm tra phiên bản trong Terminal bằng lệnh:
+\begin{verbatim}
+node -v
+npm -v
+\end{verbatim}
+    \item \textbf{Khởi tạo và mở thư mục mã nguồn:} Di chuyển vào thư mục dự án \texttt{cd yt-niche-app}. Cấu trúc mã nguồn gồm \texttt{src/} (Frontend React), \texttt{worker/} (Backend Hono.js), \texttt{schema.sql} (Cấu trúc CSDL D1) và \texttt{wrangler.jsonc} (Cấu hình Cloudflare).
+    \item \textbf{Xây dựng giao diện bằng kỹ thuật Vibe Coding:} Sử dụng AI hỗ trợ (Gemini) thiết kế giao diện mang tên \textbf{TrendPulse.Tech} theo phong cách \textit{Quantum Dark Theme} (\texttt{src/index.css}), gồm thanh tìm kiếm từ khóa, chọn quốc gia, biểu đồ Radar 5 trục, ma trận video đối thủ, xuất báo cáo CSV/Markdown và kiểm thử cục bộ qua \texttt{npm run dev} tại \texttt{http://localhost:5173}.
+\end{enumerate}
+
+\subsection{Thiết kế kiến trúc, Cơ sở dữ liệu ERD và Sơ đồ tuần tự}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{\figpath 05_architecture_deployment.png}
+\caption{Kiến trúc triển khai tổng thể trên hạ tầng Cloudflare}
+\label{fig:arch}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{\figpath 04_erd_database.png}
+\caption{Sơ đồ Thực thể Liên kết cơ sở dữ liệu (Database ERD)}
+\label{fig:erd}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{\figpath 03_sequence_rag_voice.png}
+\caption{Sơ đồ tuần tự luồng xử lý Chatbot RAG và Voice 2 chiều}
+\label{fig:seq}
+\end{figure}
+
+\subsection{Thiết kế cơ sở dữ liệu D1, KV và cấu hình triển khai}
+Hệ thống thiết kế 8 bảng dữ liệu quan hệ trong tệp \texttt{schema.sql} trên Cloudflare D1:
+\begin{itemize}
+    \item Nhóm bảng người dùng và phân tích: \texttt{users}, \texttt{user\_search\_history}, \texttt{user\_favorites}, \texttt{niche\_searches}, \texttt{competitor\_videos}, \texttt{api\_cache}.
+    \item Nhóm bảng phục vụ Chatbot RAG: \texttt{knowledge\_chunks} (lưu ID, phân loại, tiêu đề, nội dung gốc và vector fallback) và \texttt{chat\_messages} (lưu lịch sử hỏi đáp và nguồn trích dẫn).
+\end{itemize}
+
+Quy trình khởi tạo tài nguyên trên Cloudflare qua Terminal:
+\begin{verbatim}
+npx wrangler login
+npx wrangler d1 create yt_niche_db
+npx wrangler kv namespace create CACHE_KV
+\end{verbatim}
+Sau khi nhận được \texttt{database\_id} của D1 và \texttt{id} của KV, tiến hành điền các mã định danh bảo mật này vào tệp \texttt{wrangler.jsonc}, thực thi schema và triển khai phiên bản nền tảng lên Cloudflare Workers:
+\begin{verbatim}
+npm run build
+npx wrangler deploy
+\end{verbatim}
+
+\subsection{Khởi tạo và nâng cấp Chatbot RAG với Cloudflare Vectorize \& Workers AI}
+Để tích hợp Trợ lý AI hoạt động trực tiếp ngoài biên (Edge), hệ thống thực hiện tuần tự 5 bước sau:
+\begin{enumerate}
+    \item \textbf{Bước 1 -- Tạo Vector Database:} Khởi tạo index Vectorize với số chiều 1024 (tương thích mô hình \texttt{BGE-M3}) và độ đo \texttt{cosine}:
+\begin{verbatim}
+npx wrangler vectorize create yt_niche_knowledge --dimensions=1024 --metric=cosine
+\end{verbatim}
+    \item \textbf{Bước 2 -- Khai báo Binding trong \texttt{wrangler.jsonc}:} Bổ sung cấu hình kết nối Workers AI (\texttt{"binding": "AI"}) và Vectorize (\texttt{"binding": "VECTORIZE", "index\_name": "yt\_niche\_knowledge"}).
+    \item \textbf{Bước 3 -- Cập nhật Schema D1:} Bổ sung hai bảng \texttt{knowledge\_chunks} và \texttt{chat\_messages} vào \texttt{schema.sql}, sau đó chạy lệnh đồng bộ cả môi trường cục bộ và đám mây:
+\begin{verbatim}
+npx wrangler d1 execute yt_niche_db --local --file=./schema.sql
+npx wrangler d1 execute yt_niche_db --remote --file=./schema.sql -y
+\end{verbatim}
+    \item \textbf{Bước 4 -- Xây dựng Pipeline RAG (\texttt{worker/rag.js}):}
+    \begin{itemize}
+        \item Khởi tạo 10 tài liệu tri thức cốt lõi (\texttt{INITIAL\_KNOWLEDGE\_DOCS}) thuộc 2 nhóm: sản phẩm TrendPulse (\textit{Video Trending \& VPH, Opportunity Score, Outlier Multiplier, 6 Winning Patterns, Bảng RPM, Xuất báo cáo}) và chính sách YouTube (\textit{YPP, Reused Content, Fair Use, Nguyên tắc cộng đồng}).
+        \item Cài đặt hàm \texttt{checkQueryScope(query)} kiểm tra phạm vi câu hỏi. Nếu câu hỏi không chứa từ khóa thuộc lĩnh vực YouTube/TrendPulse và không phải lời chào, hệ thống trả về thông báo từ chối \texttt{OUT\_OF\_SCOPE\_MESSAGE} ngay lập tức.
+        \item Cài đặt hàm \texttt{generateBgeM3Embedding()} gọi \texttt{@cf/baai/bge-m3} tạo vector 1024 chiều, hàm \texttt{searchKnowledgeChunks()} truy vấn Top-3 chunks tương đồng nhất từ Vectorize (có cơ chế fallback tính Cosine trực tiếp trên D1), và hàm \texttt{runGemmaRAG()} gọi \texttt{@cf/meta/llama-3.2-3b-instruct} (dự phòng \texttt{@cf/google/gemma-7b-it-lora}) kèm hàm \texttt{cleanResponse()} loại bỏ các tiền tố lặp đề bài.
+    \end{itemize}
+    \item \textbf{Bước 5 -- Mở API Backend và xây dựng giao diện Voice UI:}
+    \begin{itemize}
+        \item Trong \texttt{worker/index.js}, bổ sung các route \texttt{POST /api/rag/seed} (nạp tri thức), \texttt{GET /api/rag/status}, \texttt{POST /api/chat} (xử lý hỏi đáp RAG) và \texttt{GET /api/tts} (proxy luồng âm thanh tiếng Việt chuẩn).
+        \item Xây dựng component \texttt{src/components/ChatBox.jsx} đồng bộ giao diện Quantum Dark Theme (nút nổi góc phải và nút mở từ Sidebar \textit{"CỐ VẤN KÊNH"}), tích hợp nút Micro thu âm tiếng Việt (\texttt{SpeechRecognition} với \texttt{lang = 'vi-VN'}), nút bật/tắt Voice Mode, hàm \texttt{splitTextIntoSentences()} bẻ nhỏ toàn bộ câu trả lời thành từng đoạn $\le 140$ ký tự để đọc nối tiếp trọn vẹn 100\% văn bản với tốc độ \texttt{playbackRate = 1.25}.
+    \end{itemize}
+\end{enumerate}
+
+Sau khi hoàn tất, thực hiện đóng gói, triển khai và nạp tri thức lên đám mây:
+\begin{verbatim}
+npm run build
+npx wrangler deploy
+Invoke-RestMethod -Uri "https://yt-niche-intelligence.dtc235200608.workers.dev/api/rag/seed" -Method POST
+\end{verbatim}
+
+\subsection{Kết quả kiểm thử hệ thống TrendPulse.Tech}
+\begin{itemize}
+    \item Website hoạt động ổn định tại \texttt{https://yt-niche-intelligence.dtc235200608.workers.dev}.
+    \item Chatbot trả lời chính xác các câu hỏi chuyên môn (ví dụ: \textit{"Điều kiện bật kiếm tiền YPP là gì?"}, \textit{"Thế nào là video trending?"}) kèm trích dẫn tài liệu tham chiếu và phát âm thanh tiếng Việt tốc độ 1.25x hết toàn bộ nội dung.
+    \item Với câu hỏi ngoài phạm vi (ví dụ: \textit{"1+1=?"}), hệ thống từ chối tức thì và hiển thị thông báo phạm vi hỗ trợ.
+\end{itemize}
+
+\section{Phần 2: Triển khai ứng dụng thống kê Basin Catalog (Apache Iceberg / R2)}
+
+\subsection{Cấu trúc thư mục và cài đặt môi trường Python}
+Trong thư mục thực hành \texttt{chuyển đổi số/basinCatalog}, các tệp được tổ chức gồm: \texttt{app.py} (mã nguồn ứng dụng Streamlit), \texttt{requirements.txt} (danh sách thư viện), \texttt{.env} (biến môi trường bảo mật) và \texttt{data/real\_iceberg\_events.parquet} (tập dữ liệu thật chuẩn hóa 3.973 bản ghi cho Nhóm 10).
+
+Quy trình cài đặt môi trường ảo trên Windows PowerShell:
+\begin{verbatim}
+cd basinCatalog
+py -3 -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+\end{verbatim}
+Các thư viện chính được cài đặt gồm: \texttt{streamlit}, \texttt{pandas}, \texttt{python-dotenv}, \texttt{pyiceberg[pyarrow]} và \texttt{boto3}.
+
+\subsection{Cấu hình kết nối Cloudflare R2 và dữ liệu đầu vào}
+Tệp \texttt{.env} quy định chế độ đọc dữ liệu:
+\begin{itemize}
+    \item \texttt{USE\_SAMPLE=1}: Chạy chế độ dữ liệu mẫu từ hàm \texttt{sample\_events()} gồm 80 dòng dữ liệu giả lập (bao gồm cả một số dòng thời gian 1970, dòng \texttt{NaT} và dòng thử nghiệm để kiểm chứng bộ lọc làm sạch).
+    \item \texttt{USE\_SAMPLE=0}: Đọc dữ liệu thật thông qua hàm \texttt{iceberg\_events()}. Hàm này kiểm tra 4 biến kết nối S3 của Cloudflare R2 (\texttt{R2\_ACCOUNT\_ID}, \texttt{R2\_BUCKET}, \texttt{R2\_ACCESS\_KEY\_ID}, \texttt{R2\_SECRET\_ACCESS\_KEY}), tìm tệp \texttt{*.metadata.json} mới nhất trên bucket R2 để đọc 5 cột (\texttt{id, country, device, time, ip}) bằng \texttt{StaticTable.from\_metadata()}, hoặc tự động nạp tệp Parquet chuẩn hóa của Nhóm 10 khi chạy ngoại tuyến.
+\end{itemize}
+
+\begin{table}[H]
+\centering
+\caption{Lược đồ 5 cột dữ liệu của ứng dụng Basin Catalog}
+\label{tab:schema-basin}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{|p{2.2cm}|p{2.8cm}|p{4.2cm}|p{4.3cm}|}
+\hline
+\textbf{Tên cột} & \textbf{Kiểu dữ liệu} & \textbf{Ý nghĩa} & \textbf{Vai trò trên Dashboard} \\
+\hline
+\texttt{id} & \texttt{object} (chuỗi) & Mã định danh nhóm/sự kiện & Lọc chính xác dữ liệu của \texttt{nhóm 10} \\
+\hline
+\texttt{country} & \texttt{object} (chuỗi) & Mã quốc gia truy cập & Chỉ số Số quốc gia, Biểu đồ theo quốc gia \\
+\hline
+\texttt{device} & \texttt{object} (chuỗi) & Loại thiết bị truy cập & Biểu đồ phân bố theo 4 nhóm thiết bị \\
+\hline
+\texttt{time} & \texttt{datetime64} & Thời điểm phát sinh sự kiện & Lọc theo 24h / 7 ngày / 30 ngày / Toàn bộ \\
+\hline
+\texttt{ip} & \texttt{object} (chuỗi) & Địa chỉ IP người dùng & Tính chỉ số IP duy nhất (Unique IPs) \\
+\hline
+\end{tabular}
+\end{table}
+
+\subsection{Quy trình làm sạch dữ liệu (\texttt{clean\_events}) và tối ưu hiệu năng}
+Dữ liệu thô sau khi nạp vào được đưa qua hàm \texttt{clean\_events(df)} với 5 bước xử lý:
+\begin{enumerate}
+    \item \textbf{Chuẩn hóa thời gian:} Tự động chuyển đổi chuỗi hoặc số nguyên mili-giây Unix sang kiểu \texttt{datetime64}; loại bỏ các dòng trống hoặc có năm nhỏ hơn 2000 (lỗi epoch 1970).
+    \item \textbf{Lọc dữ liệu thử nghiệm:} Loại bỏ các bản ghi có \texttt{id} bắt đầu bằng các tiền tố kiểm thử như \texttt{test}, \texttt{synthetic}, \texttt{sim-}, \texttt{probe}, \texttt{ping-}, \texttt{web-access-}.
+    \item \textbf{Chuẩn hóa mã nhóm:} Quy đổi các biến thể chứa từ khóa nhóm 10 về chuẩn thống nhất \texttt{"nhóm 10"}.
+    \item \textbf{Chuẩn hóa quốc gia:} Chuyển về chữ in hoa; gộp \texttt{VIỆT NAM}, \texttt{VIETNAM} thành \texttt{VN}; gộp \texttt{UNKNOWN}, \texttt{ALL}, rỗng thành \texttt{KHÁC}.
+    \item \textbf{Chuẩn hóa thiết bị:} Phân loại về đúng 4 nhóm chuẩn: \texttt{mobile}, \texttt{tablet}, \texttt{desktop} và \texttt{khác}.
+\end{enumerate}
+Toàn bộ quá trình nạp và làm sạch được bọc bởi decorator \texttt{@st.cache\_data(ttl=300)} giúp lưu đệm dữ liệu trong 300 giây, đảm bảo tốc độ tương tác tức thì khi người dùng chuyển đổi bộ lọc trên giao diện.
+
+\subsection{Khởi động và vận hành giao diện thống kê Streamlit}
+Khởi động máy chủ bằng lệnh \texttt{streamlit run app.py} và truy cập địa chỉ \texttt{http://localhost:8501}. Trên giao diện, người dùng có thể:
+\begin{itemize}
+    \item Chuyển đổi nguồn dữ liệu (Dữ liệu mẫu 80 dòng hoặc Iceberg thật 3.973 dòng của Nhóm 10) và chọn lọc riêng \texttt{nhóm 10} ở thanh bên trái (Sidebar).
+    \item Chọn khung thời gian phân tích: \textit{Theo Ngày (24 giờ qua)}, \textit{Theo Tuần (7 ngày qua)}, \textit{Theo Tháng (30 ngày qua)} hoặc \textit{Toàn bộ thời gian}.
+    \item Theo dõi 4 thẻ chỉ số tổng quan, biểu đồ xu hướng theo giờ/ngày/tuần, 2 biểu đồ cột thống kê theo Quốc gia và Thiết bị, cùng bảng chi tiết kèm nút tải xuống tệp \texttt{.CSV}.
+\end{itemize}

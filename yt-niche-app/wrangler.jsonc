@@ -22,12 +22,14 @@
       "binding": "CACHE_KV",
       "id": "84e64a1e0d01485daf0194938e5934aa"
     }
+  ],
+  "ai": {
+    "binding": "AI"
+  },
+  "vectorize": [
+    {
+      "binding": "VECTORIZE",
+      "index_name": "yt_niche_knowledge"
+    }
   ]
-  // R2 bucket can be re-enabled once activated in Cloudflare Dashboard:
-  // "r2_buckets": [
-  //   {
-  //     "binding": "REPORTS_BUCKET",
-  //     "bucket_name": "yt-niche-reports"
-  //   }
-  // ]
 }

@@ -56,6 +56,7 @@ import {
   Hash,
   Copy
 } from 'lucide-react';
+import ChatBox from './components/ChatBox';
 
 ChartJS.register(
   RadialLinearScale,
@@ -98,6 +99,7 @@ export default function App() {
   const [error, setError] = useState('');
   const [globalHistory, setGlobalHistory] = useState([]);
   const [showKeyModal, setShowKeyModal] = useState(false);
+  const [showChatDrawer, setShowChatDrawer] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [activeTab, setActiveTab] = useState('DASHBOARD');
 
@@ -852,6 +854,19 @@ export default function App() {
                 <BarChart2 size={15} />
               </div>
               {!sidebarCollapsed && <span>DASHBOARD</span>}
+            </div>
+
+            <div
+              className={`sidebar-menu-item ${activeTab === 'AI_COPILOT' ? 'active' : ''}`}
+              onClick={() => {
+                setActiveTab('AI_COPILOT');
+                setShowChatDrawer(true);
+              }}
+            >
+              <div className="sidebar-icon" style={{ color: '#00d0fd' }}>
+                <Sparkles size={15} />
+              </div>
+              {!sidebarCollapsed && <span style={{ color: '#00d0fd', fontWeight: 'bold' }}>CỐ VẤN KÊNH</span>}
             </div>
 
             <div
@@ -2310,6 +2325,13 @@ export default function App() {
           <span>{copyFeedback}</span>
         </div>
       )}
+
+      {/* Cloudflare Edge RAG AI Copilot (BGE-M3 + Gemma) */}
+      <ChatBox
+        currentNicheData={result}
+        isOpenExternal={showChatDrawer}
+        onCloseExternal={() => setShowChatDrawer(false)}
+      />
     </div>
   );
 }

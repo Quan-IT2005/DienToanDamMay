@@ -1,0 +1,81 @@
+\setcounter{chapter}{1}
+\setcounter{section}{0}
+\setcounter{table}{0}
+\setcounter{figure}{0}
+\chapter{KHẢO SÁT VÀ PHÂN TÍCH HỆ THỐNG}
+
+\textit{Chương này phân tích hiện trạng, yêu cầu chức năng, yêu cầu phi chức năng và phương pháp xử lý bài toán cho cả hai hệ thống đã học: nền tảng phân tích ngách YouTube TrendPulse.Tech (kèm Chatbot RAG) và ứng dụng thống kê truy cập Basin Catalog.}
+
+\section{Khảo sát hiện trạng và bài toán đặt ra}
+\subsection{Bài toán 1: Phân tích thị trường ngách YouTube và Trợ lý AI}
+Người sáng tạo nội dung YouTube thường gặp khó khăn trong việc xác định từ khóa ngách có tiềm năng hay đã bão hòa, thiếu công cụ đo tốc độ tăng trưởng thực tế của đối thủ và dễ vi phạm các chính sách của YouTube (bản quyền Fair Use, nội dung tái sử dụng Reused Content, điều kiện bật kiếm tiền YPP). Từ thực tế đó, hệ thống \textbf{TrendPulse.Tech} cần giải quyết đồng thời các vấn đề:
+\begin{itemize}
+    \item Tự động thu thập và bóc tách dữ liệu video đối thủ theo từ khóa và quốc gia (không phụ thuộc hoàn toàn vào API Key trả phí).
+    \item Định lượng hóa mức độ khả thi của ngách bằng điểm số tổng hợp và nhận diện công thức tiêu đề đang thắng cuộc.
+    \item Tích hợp Chatbot AI ngay trên giao diện web, trả lời đúng trọng tâm sản phẩm/chính sách YouTube, có khả năng từ chối câu hỏi ngoài lề và hỗ trợ giao tiếp bằng giọng nói 2 chiều.
+\end{itemize}
+
+\subsection{Bài toán 2: Thống kê và làm sạch dữ liệu truy cập (Basin Catalog)}
+Hệ thống thu thập nhật ký truy cập (Access Events) lưu trên Cloudflare R2 theo định dạng Apache Iceberg thường phát sinh dữ liệu nhiễu: bản ghi thiếu trường thời gian hoặc mang mốc thời gian lỗi (năm 1970 do epoch 0), bản ghi sinh ra từ công cụ kiểm thử tự động (\texttt{test-}, \texttt{synthetic-}, \texttt{probe-}, \texttt{ping-}), tên quốc gia hoặc thiết bị không đồng nhất (ví dụ \texttt{Việt Nam}, \texttt{Vietnam}, \texttt{VN} hoặc \texttt{iPhone}, \texttt{Android Mobile}, \texttt{Windows PC}). Ứng dụng \textbf{Basin Catalog} phải thực hiện quy trình làm sạch tự động và thống kê riêng cho dữ liệu của \textbf{Nhóm 10} theo các khung thời gian: Ngày (24 giờ qua), Tuần (7 ngày qua), Tháng (30 ngày qua) và Toàn bộ thời gian.
+
+\section{Phân tích yêu cầu chức năng và phi chức năng}
+\subsection{Yêu cầu đối với Hệ thống 1 (TrendPulse.Tech \& Chatbot RAG)}
+\begin{itemize}
+    \item \textbf{Phân tích ngách \& Đánh giá khả thi:} Nhập từ khóa, chọn quốc gia (\texttt{VN, US, GB, JP, KR, DE, AU, GLOBAL}), tính toán \textit{Opportunity Score} (0--100) bằng trung bình hình học (Geomean) 5 trục:
+    \begin{equation}
+        \text{Opportunity Score} = \left(\text{Demand} \times \text{LowSupply} \times \text{RPM} \times \text{Breakout} \times \text{Competition}\right)^{1/5}
+    \end{equation}
+    Phân loại kết quả thành 3 mức: \textit{Cơ Hội Vàng} ($\ge 75$), \textit{Khả Thi Có Điều Kiện} ($50\text{--}74$) và \textit{Cạnh Tranh Khốc Liệt} ($<50$).
+    \item \textbf{Phân tích đối thủ:} Tính \textit{Outlier Multiplier} $= \text{Views} \div \text{Subscribers}$ (phát hiện video bùng nổ của kênh nhỏ $<50.000$ subs), tốc độ tăng trưởng \textit{VPH} (Views Per Hour) và nhận diện 6 công thức tiêu đề thắng cuộc (\textit{How-To, Review/So sánh, Cảnh báo/FOMO, Top List, Câu hỏi tò mò, Kể chuyện}).
+    \item \textbf{Quản lý người dùng \& Báo cáo:} Đăng ký/đăng nhập lưu phiên trên KV, lưu lịch sử cá nhân và danh sách yêu thích trên D1, trang Admin quản trị hệ thống, xuất dữ liệu bảng ra tệp \texttt{.CSV} và báo cáo chiến lược \texttt{.MD}.
+    \item \textbf{Chatbot RAG Edge AI \& Voice:} Trả lời dựa trên Vector DB (\texttt{yt\_niche\_knowledge}), từ chối câu hỏi ngoài lĩnh vực YouTube/TrendPulse, hỗ trợ nhập liệu bằng giọng nói tiếng Việt (STT) và đọc lại toàn bộ câu trả lời ở tốc độ 1.25x (TTS).
+\end{itemize}
+
+\subsection{Yêu cầu đối với Hệ thống 2 (Basin Catalog)}
+\begin{itemize}
+    \item Hỗ trợ chuyển đổi linh hoạt giữa chế độ dữ liệu mẫu (\texttt{USE\_SAMPLE=1}, 80 bản ghi) và chế độ dữ liệu thật Apache Iceberg/Parquet (\texttt{USE\_SAMPLE=0}, 3.973 bản ghi của Nhóm 10).
+    \item Làm sạch dữ liệu 5 bước: chuẩn hóa cột \texttt{time} (hỗ trợ Unix ms, loại bỏ \texttt{NaT} hoặc năm $<2000$), loại bỏ bản ghi kiểm thử, chuẩn hóa mã nhóm về \texttt{nhóm 10}, gộp mã quốc gia và phân loại thiết bị thành 4 nhóm (\texttt{desktop, mobile, tablet, khác}).
+    \item Hiển thị 4 chỉ số tổng quan (Tổng lượt truy cập, IP duy nhất, Số quốc gia, Số loại thiết bị), biểu đồ xu hướng theo thời gian, biểu đồ theo quốc gia/thiết bị và cho phép xuất bảng chi tiết ra CSV.
+\end{itemize}
+
+\section{Sơ đồ Ca sử dụng (Use Case) và Quy trình nghiệp vụ (BPMN)}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{\figpath 01_usecase_diagram.png}
+\caption{Sơ đồ Ca sử dụng tổng quát (UML Use Case Diagram)}
+\label{fig:usecase}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{\figpath 02_activity_bpmn.png}
+\caption{Sơ đồ quy trình nghiệp vụ (Activity / BPMN Diagram)}
+\label{fig:bpmn}
+\end{figure}
+
+\section{Bảng tổng hợp công nghệ và vai trò trong hệ thống}
+\begin{table}[H]
+\centering
+\caption{Phân công vai trò các công nghệ trong Hệ thống 1 (TrendPulse.Tech)}
+\label{tab:cong-nghe-trendpulse}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{|p{3.2cm}|p{7.5cm}|p{2.8cm}|}
+\hline
+\textbf{Thành phần} & \textbf{Nhiệm vụ chính} & \textbf{Nơi thực hiện} \\
+\hline
+React.js 19 + Vite & Xây dựng giao diện Dashboard Quantum, Radar Chart 5 trục, ma trận đối thủ và khung chat Voice \texttt{ChatBox.jsx}. & Thư mục \texttt{src/} \\
+\hline
+Node.js + Hono.js & Định tuyến API (\texttt{/api/analyze}, \texttt{/api/chat}, \texttt{/api/tts}, \texttt{/api/auth/*}), bóc tách dữ liệu YouTube và tính chỉ số. & Thư mục \texttt{worker/} \\
+\hline
+Cloudflare Workers & Môi trường thực thi Backend Serverless và phục vụ tài nguyên tĩnh Frontend. & Cloudflare Edge \\
+\hline
+Cloudflare D1 & Lưu tài khoản, lịch sử tìm kiếm, ngách yêu thích, \texttt{knowledge\_chunks} và \texttt{chat\_messages}. & CSDL SQLite \\
+\hline
+Cloudflare KV & Lưu phiên đăng nhập và cache kết quả phân tích 6 tiếng. & Key-Value \\
+\hline
+Cloudflare Vectorize \& Workers AI & Lưu vector 1024 chiều (\texttt{BGE-M3}), truy vấn Cosine và sinh phản hồi bằng \texttt{Llama 3.2} / \texttt{Gemma 7B}. & Edge AI \\
+\hline
+Wrangler CLI & Chạy kiểm thử cục bộ (\texttt{dev}) và triển khai lên đám mây (\texttt{deploy}). & Terminal VS Code \\
+\hline
+\end{tabular}
+\end{table}

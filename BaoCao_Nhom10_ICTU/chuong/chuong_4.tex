@@ -1,0 +1,104 @@
+\setcounter{chapter}{3}
+\setcounter{section}{0}
+\setcounter{table}{0}
+\setcounter{figure}{0}
+\chapter{ĐẶC TẢ USE CASE, MÃ NGUỒN CỐT LÕI VÀ KIỂM THỬ CHI TIẾT}
+
+\textit{Chương này trình bày đặc tả chi tiết các ca sử dụng (Use Cases), phân tích mã nguồn cốt lõi của từng phân hệ trong TrendPulse.Tech, Chatbot RAG Voice và Basin Catalog nhằm làm rõ cơ chế vận hành thực tế.}
+
+\section{Đặc tả chi tiết các Ca sử dụng (Use Cases)}
+\begin{table}[H]
+\centering
+\caption{Đặc tả chi tiết 8 Use Cases cốt lõi của hai hệ thống}
+\label{tab:use-cases}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{|p{1.3cm}|p{3.4cm}|p{2.3cm}|p{6.5cm}|}
+\hline
+\textbf{Mã UC} & \textbf{Tên Use Case} & \textbf{Tác nhân} & \textbf{Luồng xử lý chính \& Kết quả} \\
+\hline
+UC-01 & Phân tích thị trường ngách YouTube & Khách / Thành viên & Nhập từ khóa, chọn quốc gia $\rightarrow$ Gọi \texttt{POST /api/analyze} $\rightarrow$ Kiểm tra KV Cache $\rightarrow$ Tính Opportunity Score, Outlier, VPH $\rightarrow$ Hiển thị Radar 5 trục và Ma trận đối thủ. \\
+\hline
+UC-02 & Lọc và sắp xếp Ma trận đối thủ & Khách / Thành viên & Chọn định dạng (\texttt{ALL/LONG/SHORTS}), lọc từ khóa, sắp xếp theo Outlier/VPH/Views $\rightarrow$ Cập nhật bảng tức thì. \\
+\hline
+UC-03 & Xuất báo cáo CSV và Markdown & Khách / Thành viên & Gọi \texttt{GET /api/export-csv} hoặc \texttt{/api/export-strategy} $\rightarrow$ Tải tệp \texttt{.csv} (UTF-8 BOM) hoặc \texttt{.md}. \\
+\hline
+UC-04 & Đăng ký, Đăng nhập \& Lưu yêu thích & Thành viên & Băm SHA-256 $\rightarrow$ Cấp Session KV 7 ngày $\rightarrow$ Lưu lịch sử và Bookmark ngách vào Cloudflare D1. \\
+\hline
+UC-05 & Quản trị hệ thống (Admin Portal) & Quản trị viên & Xem thống kê D1, quản lý người dùng, xem top từ khóa và xóa bộ nhớ đệm KV theo từ khóa. \\
+\hline
+UC-06 & Hỏi đáp Chatbot RAG kiểm soát phạm vi & Người dùng Web & \texttt{checkQueryScope()} kiểm tra phạm vi $\rightarrow$ Embedding BGE-M3 1024d $\rightarrow$ Vectorize Cosine $\rightarrow$ Llama 3.2/Gemma 7B trả lời kèm nguồn. \\
+\hline
+UC-07 & Đàm thoại giọng nói 2 chiều (Voice AI) & Người dùng Web & Bấm Micro nói tiếng Việt (STT \texttt{vi-VN}) $\rightarrow$ Bot trả lời và đọc trọn vẹn qua \texttt{/api/tts} tốc độ 1.25x. \\
+\hline
+UC-08 & Thống kê dữ liệu Apache Iceberg & Quản trị / Phân tích & Chọn nguồn dữ liệu (Mẫu 80 dòng / Iceberg 3.973 dòng), lọc theo \texttt{nhóm 10} và khung thời gian $\rightarrow$ Xem 4 KPI, 3 biểu đồ và tải CSV. \\
+\hline
+\end{tabular}
+\end{table}
+
+\section{Hình ảnh minh họa thực tế hệ thống}
+Các hình ảnh dưới đây được chụp trực tiếp từ quá trình cài đặt, triển khai trên Cloudflare Workers và kiểm thử thực tế giao diện TrendPulse.Tech:
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{\figpath 01_env_check.png}
+\caption{Kiểm tra môi trường Node.js và npm trên máy cá nhân}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{\figpath 04_wrangler_login.png}
+\caption{Đăng nhập tài khoản Cloudflare qua Wrangler CLI}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{\figpath 05_d1_create.png}
+\caption{Khởi tạo cơ sở dữ liệu Cloudflare D1 (\texttt{yt\_niche\_db})}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{\figpath 08_wrangler_deploy.png}
+\caption{Triển khai thành công hệ thống lên Cloudflare Workers}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{\figpath 11_dashboard_full.png}
+\caption{Giao diện Dashboard tổng quan của TrendPulse.Tech}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{\figpath 12_radar_and_verdict.png}
+\caption{Biểu đồ Radar 5 trục và đánh giá Market Verdict}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{\figpath 13_competitor_matrix.png}
+\caption{Ma trận phân tích video đối thủ (Competitor Swipe Matrix)}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{\figpath live_seo_shorts_dashboard.png}
+\caption{Giao diện phân tích SEO, Hashtags và Shorts vs Long-form}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{\figpath live_admin_portal_verify.png}
+\caption{Giao diện Trung tâm Quản trị Admin Command Center}
+\end{figure}
+
+\section{Phân tích mã nguồn cốt lõi của các phân hệ}
+\subsection{Cấu trúc RAG và kiểm soát phạm vi (\texttt{worker/rag.js})}
+Trong tệp \texttt{worker/rag.js}, hàm \texttt{checkQueryScope(query)} kiểm tra toàn bộ câu hỏi đầu vào dựa trên hơn 60 từ khóa chuyên ngành YouTube/TrendPulse. Nếu câu hỏi nằm ngoài lĩnh vực, hệ thống trả về thông báo từ chối \texttt{OUT\_OF\_SCOPE\_MESSAGE} ngay lập tức trước khi gọi mô hình ngôn ngữ lớn. Với các câu hỏi hợp lệ, \texttt{generateBgeM3Embedding()} gọi \texttt{@cf/baai/bge-m3} tạo vector 1024 chiều, \texttt{searchKnowledgeChunks()} truy vấn Top-3 chunks tương đồng nhất theo độ đo Cosine trên Cloudflare Vectorize (hoặc fallback trên D1), và \texttt{runGemmaRAG()} sinh câu trả lời tiếng Việt qua \texttt{@cf/meta/llama-3.2-3b-instruct} / \texttt{@cf/google/gemma-7b-it-lora}.
+
+\subsection{Pipeline xử lý giọng nói 2 chiều (\texttt{src/components/ChatBox.jsx})}
+Phía Frontend sử dụng \texttt{window.SpeechRecognition} cấu hình \texttt{lang = 'vi-VN'} cho chiều thu âm và hàm \texttt{splitTextIntoSentences(text, 140)} chia toàn bộ câu trả lời thành từng câu hoàn chỉnh, phát nối tiếp qua endpoint \texttt{/api/tts} với \texttt{audio.playbackRate = 1.25} để đảm bảo đọc hết 100\% nội dung hiển thị trên màn hình.
+
+\subsection{Pipeline đọc Apache Iceberg và làm sạch dữ liệu (\texttt{basinCatalog/app.py})}
+Hàm \texttt{iceberg\_events()} kết nối Cloudflare R2 qua giao thức S3 bằng \texttt{boto3}, tìm tệp \texttt{*.metadata.json} mới nhất để đọc 5 cột (\texttt{id, country, device, time, ip}) bằng \texttt{pyiceberg}, hoặc tự động nạp tệp Parquet chuẩn hóa 3.973 dòng của Nhóm 10. Sau đó, hàm \texttt{clean\_events()} thực hiện lọc bỏ 305 dòng thời gian lỗi (297 dòng năm 1970, 8 dòng trống) và 138 dòng kiểm thử, chuẩn hóa mã \texttt{nhóm 10}, quốc gia và 4 nhóm thiết bị với chu kỳ cache 300 giây.
+

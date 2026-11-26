@@ -1,0 +1,39 @@
+\addcontentsline{toc}{chapter}{PHẦN MỞ ĐẦU}
+\vspace*{15pt}
+\begin{center}
+\large{\textbf{PHẦN MỞ ĐẦU}}
+\end{center}
+
+\section*{Lý do chọn đề tài}
+Trong bối cảnh chuyển đổi số mạnh mẽ, các nền tảng số và hệ sinh thái điện toán đám mây biên (Edge Computing) đóng vai trò then chốt trong việc xây dựng các ứng dụng web tốc độ cao, chi phí tối ưu và tích hợp trí tuệ nhân tạo (AI). Đối với lĩnh vực sáng tạo nội dung số trên YouTube, người làm nội dung gặp nhiều khó khăn khi đánh giá mức độ khả thi của thị trường ngách, theo dõi video bùng nổ của đối thủ và tra cứu nhanh các chính sách bản quyền, kiếm tiền. Song song với đó, bài toán thu thập, làm sạch và trực quan hóa dữ liệu nhật ký truy cập (Access Logs) quy mô lớn lưu trữ trên hạ tầng Object Storage (Cloudflare R2) theo định dạng bảng Apache Iceberg cũng là một yêu cầu thực tiễn quan trọng trong vận hành hệ thống số.
+
+Xuất phát từ các nội dung đã học và thực hành, Nhóm 10 (M10) thực hiện đề tài xây dựng trọn vẹn hai hệ thống bổ trợ trên cùng hệ sinh thái Cloudflare: (1) Website phân tích thị trường ngách YouTube \textbf{TrendPulse.Tech} tích hợp Trợ lý Chatbot AI kiến trúc RAG và đàm thoại giọng nói 2 chiều ngoài biên; và (2) Ứng dụng \textbf{Basin Catalog} thống kê truy cập theo ngày/tuần/tháng từ bảng dữ liệu Apache Iceberg trên Cloudflare R2.
+
+\section*{Mục tiêu nghiên cứu}
+\begin{itemize}
+    \item Nắm vững quy trình phát triển ứng dụng web hiện đại kết hợp AI hỗ trợ lập trình (Vibe Coding với Antigravity, Gemini) từ khâu thiết kế giao diện React.js, xây dựng API Backend Node.js/Hono.js đến triển khai trên Cloudflare Workers.
+    \item Thiết kế và vận hành thành công cơ sở dữ liệu Cloudflare D1 (SQLite), bộ nhớ đệm KV, Vector Database (Cloudflare Vectorize) và dịch vụ lưu trữ đối tượng Cloudflare R2.
+    \item Xây dựng và nâng cấp Chatbot AI theo kiến trúc RAG (Embedding BGE-M3 1024 chiều, độ đo Cosine, LLM Llama 3.2 / Gemma 7B) có kiểm soát phạm vi câu hỏi và hỗ trợ giao tiếp giọng nói (STT/TTS tiếng Việt tốc độ 1.25x).
+    \item Xây dựng ứng dụng Python Streamlit (\texttt{basinCatalog}) đọc dữ liệu Apache Iceberg từ Cloudflare R2 (hoặc Parquet cục bộ), làm sạch dữ liệu chuẩn hóa và trực quan hóa lưu lượng truy cập của Nhóm 10.
+\end{itemize}
+
+\section*{Đối tượng và phạm vi nghiên cứu}
+\begin{itemize}
+    \item \textbf{Đối tượng 1 (Phần 1 -- Hệ thống Web \& Chatbot RAG):} Mã nguồn ứng dụng \texttt{yt-niche-app} (Website \texttt{TrendPulse.Tech}), triển khai thực tế tại địa chỉ \texttt{https://yt-niche-intelligence.dtc235200608.workers.dev}.
+    \item \textbf{Đối tượng 2 (Phần 2 -- Thống kê dữ liệu Apache Iceberg):} Mã nguồn ứng dụng \texttt{basinCatalog} (Streamlit + PyIceberg + Boto3 + Pandas) xử lý tập dữ liệu mẫu (80 bản ghi) và tập dữ liệu thật (3.973 bản ghi của Nhóm 10).
+    \item \textbf{Phạm vi:} Nghiên cứu quy trình cài đặt môi trường, thiết kế dữ liệu, luồng xử lý Frontend/Backend, triển khai lên Cloudflare Edge và kiểm thử thực tế.
+\end{itemize}
+
+\section*{Phương pháp nghiên cứu}
+\begin{itemize}
+    \item Nghiên cứu lý thuyết về kiến trúc Serverless Edge Computing, mô hình RAG, chuẩn bảng dữ liệu Apache Iceberg và quy trình tiền xử lý dữ liệu.
+    \item Thực hành xây dựng, tích hợp và kiểm thử trực tiếp trên môi trường cục bộ (\texttt{wrangler dev}, \texttt{streamlit run}) và môi trường đám mây thực tế (\texttt{wrangler deploy}, Cloudflare D1/Vectorize/R2).
+\end{itemize}
+
+\section*{Cấu trúc báo cáo}
+Báo cáo được trình bày theo trình tự nội dung đã học, gồm Phần mở đầu, 3 chương nội dung chính, Kết luận và Tài liệu tham khảo:
+\begin{itemize}
+    \item \textbf{Chương 1. Cơ sở lý thuyết:} Trình bày các nền tảng công nghệ sử dụng gồm React.js, Hono.js, Cloudflare Stack (Workers, D1, KV, R2, Vectorize, Workers AI), kiến trúc RAG, công nghệ Voice STT/TTS và Apache Iceberg với Streamlit.
+    \item \textbf{Chương 2. Khảo sát và phân tích hệ thống:} Phân tích yêu cầu bài toán phân tích ngách YouTube TrendPulse.Tech, yêu cầu Chatbot RAG kiểm soát phạm vi và bài toán làm sạch, thống kê dữ liệu truy cập Basin Catalog.
+    \item \textbf{Chương 3. Thiết kế và triển khai hệ thống:} Trình bày chi tiết từng bước thực hiện theo trình tự từ file hướng dẫn xây dựng web (\texttt{TrendPulse.Tech} + nâng cấp Chatbot RAG Voice) đến triển khai ứng dụng \texttt{basinCatalog} trong thư mục chuyển đổi số.
+\end{itemize}
